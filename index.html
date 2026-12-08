@@ -50,35 +50,36 @@
     Service worker отключён намеренно: на iOS Safari PWA он кэширует
     сборку так, что обновления не доезжают до устройства. Без него
     приложение всегда грузит свежую версию (кэш страниц ~10 минут).
-    Конфиг сборки в маркер ниже вставляет tool/fix-web-index.sh
-    после `flutter build web`. Заодно снимаем старый service worker,
-    если он уже зарегистрирован.
+    Плейсхолдеры конфига сборки и версии заменяет tool/fix-web-index.sh
+    после `flutter build web`: вставляет конфиг сборки и добавляет
+    ?v=<hash сборки> к ресурсам, чтобы кэш телефона не отдавал старые
+    файлы. Заодно снимаем старый service worker, если он зарегистрирован.
   -->
-  <script src="flutter.js" defer></script>
+  <script src="flutter.js?v=e64a563f" defer></script>
   <script>
     window._flutter = window._flutter || {};
-    window._flutter.buildConfig = {"engineRevision":"243fd893673d44defeb76ee3f6d310a5f386b419","wasmHashes":{"canvaskit.wasm":"f3c2ff164f324217ebe1d84900110e425c0195fc63f34e8b58de842a047e0c1c","chromium/canvaskit.wasm":"e269e717aad848981ed07db8573b4f7923ccd557d2e696f2944f541f4ff3df9f","webparagraph/canvaskit.wasm":"01f0337c620a2afe20b92578ab5ec8db8e5bb6eccdef751d30bac9d1d683988e","skwasm.wasm":"eee8d9962314004a929380cfcc44ccdec7319710647529265fb9abd3a05cc2a7","wimp.wasm":"01d9aac38a88f55db167d4318932f568a421a1a402b13585789bedecf5f731fd","skwasm_heavy.wasm":"7f038b46cf04e0237a80a506cfab62af7195d487a4a00949c99274737a88373b"},"builds":[{"compileTarget":"dart2js","renderer":"canvaskit","mainJsPath":"main.dart.js"},{}]};
+    window._flutter.buildConfig = {"engineRevision":"243fd893673d44defeb76ee3f6d310a5f386b419","wasmHashes":{"canvaskit.wasm":"f3c2ff164f324217ebe1d84900110e425c0195fc63f34e8b58de842a047e0c1c","chromium/canvaskit.wasm":"e269e717aad848981ed07db8573b4f7923ccd557d2e696f2944f541f4ff3df9f","webparagraph/canvaskit.wasm":"01f0337c620a2afe20b92578ab5ec8db8e5bb6eccdef751d30bac9d1d683988e","skwasm.wasm":"eee8d9962314004a929380cfcc44ccdec7319710647529265fb9abd3a05cc2a7","wimp.wasm":"01d9aac38a88f55db167d4318932f568a421a1a402b13585789bedecf5f731fd","skwasm_heavy.wasm":"7f038b46cf04e0237a80a506cfab62af7195d487a4a00949c99274737a88373b"},"builds":[{"compileTarget":"dart2js","renderer":"canvaskit","mainJsPath":"main.dart.js?v=e64a563f"},{}]};
     window.addEventListener('load', function () {
-      var start = function () {
+      function start() {
+        if (window.__evolveStarted) return;
+        window.__evolveStarted = true;
         _flutter.loader.load();
-      };
-      if ('serviceWorker' in navigator) {
-        navigator.serviceWorker.getRegistrations().then(function (regs) {
-          if (regs.length > 0) {
-            Promise.all(regs.map(function (r) {
-              return r.unregister();
-            })).then(function () {
-              // Перезагружаемся один раз, чтобы старая сборка из кэша
-              // service worker не отобразилась после снятия.
-              window.location.reload();
-            });
-          } else {
-            start();
-          }
-        }).catch(start);
-      } else {
-        start();
       }
+      function cleanup() {
+        if (!('serviceWorker' in navigator)) { start(); return; }
+        navigator.serviceWorker.getRegistrations().then(function (regs) {
+          if (regs.length === 0) { start(); return; }
+          // Если unregister завис (бывает на iOS), через 1.5 с всё равно
+          // перезагружаемся: ?v= в URL пробьёт кэш и без снятия воркера.
+          Promise.race([
+            Promise.all(regs.map(function (r) { return r.unregister(); })),
+            new Promise(function (resolve) { setTimeout(resolve, 1500); })
+          ]).then(function () { window.location.reload(); });
+        }).catch(function () { start(); });
+      }
+      // Страховка: если что-то выше зависло, через 3 с грузим как есть.
+      setTimeout(start, 3000);
+      cleanup();
     });
   </script>
 </body>
