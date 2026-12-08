@@ -47,13 +47,37 @@
 </head>
 <body>
   <!--
-    You can customize the "flutter_bootstrap.js" script.
-    This is useful to provide a custom configuration to the Flutter loader
-    or to give the user feedback during the initialization process.
-
-    For more details:
-    * https://docs.flutter.dev/platform-integration/web/initialization
+    Service worker отключён намеренно: на iOS Safari PWA он кэширует
+    сборку так, что обновления не доезжают до устройства. Без него
+    приложение всегда грузит свежую версию (кэш страниц ~10 минут).
+    Заодно снимаем старый service worker, если он уже зарегистрирован.
   -->
-  <script src="flutter_bootstrap.js" async></script>
+  <script src="flutter.js" defer></script>
+  <script>
+    window.addEventListener('load', function () {
+      var start = function () {
+        _flutter.loader.load({
+          serviceWorkerSettings: {serviceWorkerVersion: null}
+        });
+      };
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.getRegistrations().then(function (regs) {
+          if (regs.length > 0) {
+            Promise.all(regs.map(function (r) {
+              return r.unregister();
+            })).then(function () {
+              // Перезагружаемся один раз, чтобы старая сборка из кэша
+              // service worker не отобразилась после снятия.
+              window.location.reload();
+            });
+          } else {
+            start();
+          }
+        }).catch(start);
+      } else {
+        start();
+      }
+    });
+  </script>
 </body>
 </html>
